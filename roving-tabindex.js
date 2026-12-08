@@ -101,59 +101,42 @@ export default class RovingTabindex extends HTMLElement {
    * @param {number} n
    * @param {boolean} [loop]
    */
-  #moveCol(n, loop) {
+  #moveCol(n, loop = this.#loop) {
     if (n === 0) return;
-
-    const start = this.#focused - this.#col,
-      end = start + this.#cols;
-
-    let idx = this.#clamp(this.#focused + n, start, end - 1, loop);
-    let looped = !loop;
-    let el = this.#els[idx];
-    el?.focus();
-
-    while (document.activeElement !== el) {
-      if (start < idx && idx < end - 1) idx += Math.sign(n);
-      else if (looped) return;
-      else {
-        looped = true;
-        idx = idx < start ? end - 1 : start;
-      }
-
-      el = this.#els[idx];
-      el?.focus();
-    }
+    this.#moveAlong(this.#focused - this.#col, 1, this.#cols, this.#col, n, loop);
   }
 
   /**
    * @param {number} n
    * @param {boolean} [loop]
    */
-  #moveRow(n, loop) {
+  #moveRow(n, loop = this.#loop) {
     if (n === 0) return;
+    this.#moveAlong(this.#col, this.#cols, this.#rows, this.#row, n, loop);
+  }
 
-    // number of columns
-    const cols = this.#cols,
-      // current column in first row
-      start = this.#col,
-      // current column in last row
-      end = this.#rows * cols + start;
+  /**
+   * @param {number} start
+   * @param {number} stride
+   * @param {number} len
+   * @param {number} pos
+   * @param {number} n
+   * @param {boolean} loop
+   */
+  #moveAlong(start, stride, len, pos, n, loop) {
+    const step = Math.sign(n);
+    pos = this.#clamp(pos + n, 0, len - 1, loop);
 
-    let idx = this.#clamp(this.#focused + n * cols, start, end - 1, loop);
-    let looped = !loop;
-    let el = this.#els[idx];
-    el?.focus();
-
-    while (document.activeElement !== el) {
-      if (start < idx && idx < end) idx += Math.sign(n) * cols;
-      else if (looped) return;
-      else {
-        looped = true;
-        idx = idx < start ? end - 1 : start;
-      }
-
-      el = this.#els[idx];
+    for (let tries = 0; tries < len; tries++) {
+      const el = this.#els[start + pos * stride];
       el?.focus();
+      if (document.activeElement === el) return;
+
+      pos += step;
+      if (pos < 0 || pos >= len) {
+        if (!loop) return;
+        pos -= step * len;
+      }
     }
   }
 
@@ -163,21 +146,21 @@ export default class RovingTabindex extends HTMLElement {
     switch (ev.key) {
       case "ArrowLeft":
         ev.preventDefault();
-        if (dir !== "vertical") this.#moveCol(-1, this.#loop);
+        if (dir !== "vertical") this.#moveCol(-1);
         break;
       case "ArrowRight":
         ev.preventDefault();
-        if (dir !== "vertical") this.#moveCol(1, this.#loop);
+        if (dir !== "vertical") this.#moveCol(1);
         break;
       case "ArrowUp":
         ev.preventDefault();
-        if (dir === "both") this.#moveCol(-1, this.#loop);
-        else if (dir !== "horizontal") this.#moveRow(-1, this.#loop);
+        if (dir === "both") this.#moveCol(-1);
+        else if (dir !== "horizontal") this.#moveRow(-1);
         break;
       case "ArrowDown":
         ev.preventDefault();
-        if (dir === "both") this.#moveCol(1, this.#loop);
-        else if (dir !== "horizontal") this.#moveRow(1, this.#loop);
+        if (dir === "both") this.#moveCol(1);
+        else if (dir !== "horizontal") this.#moveRow(1);
         break;
       case "Home":
         ev.preventDefault();
@@ -256,9 +239,9 @@ export default class RovingTabindex extends HTMLElement {
    * @param {number} n
    * @param {number} min
    * @param {number} max
-   * @param {boolean} [loop]
+   * @param {boolean} loop
    */
-  #clamp(n, min, max, loop = this.#loop) {
+  #clamp(n, min, max, loop) {
     if (!loop) return Math.max(min, Math.min(n, max));
 
     const range = max - min + 1;

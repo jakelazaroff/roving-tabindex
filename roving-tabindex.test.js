@@ -68,6 +68,18 @@ describe.sequential(".rove", () => {
     rt.rove({ rows: -1 });
     expect(document.activeElement).toBe(one);
   });
+
+  test("wraps past disabled elements when looping", () => {
+    rt.setAttribute("loop", "");
+    one.setAttribute("disabled", "");
+    three.focus();
+
+    rt.rove({ cols: 1 });
+    expect(document.activeElement).toBe(two);
+
+    rt.rove({ cols: -1 });
+    expect(document.activeElement).toBe(three);
+  });
 });
 
 describe.sequential("keyboard navigation", () => {
@@ -202,6 +214,8 @@ describe.sequential("keyboard navigation", () => {
         ["#b3", "Home", "#b1", false, "moves focus to start of row on home"],
         ["#a1", "Ctrl+End", "#c3", false, "moves focus to last cell on ctrl+end"],
         ["#c3", "Ctrl+Home", "#a1", false, "moves focus to first cell on ctrl+home"],
+        ["#c1", "ArrowDown", "#c1", false, "doesn't move past last row on down"],
+        ["#a3", "ArrowUp", "#a3", false, "doesn't move past first row on up"],
         ["#b3", "ArrowRight", "#b1", true, "loops back to first column on right"],
         ["#c3", "ArrowDown", "#a3", true, "loops back to first row on down"],
         ["#b1", "ArrowLeft", "#b3", true, "loops back to last column on left"],
@@ -232,6 +246,62 @@ describe.sequential("keyboard navigation", () => {
       }
     });
   }
+
+  describe("disabled elements", () => {
+    const list = (/** @type {string} */ attrs) => `
+      <roving-tabindex selector="button" ${attrs}>
+        <button id="one">one</button>
+        <button id="two">two</button>
+        <button id="three">three</button>
+        <button id="four">four</button>
+      </roving-tabindex>
+    `;
+
+    const grid = `
+      <roving-tabindex selector="button" columns="3" direction="grid">
+        <button id="a1">a1</button>
+        <button id="a2">a2</button>
+        <button id="a3">a3</button>
+        <button id="b1">b1</button>
+        <button id="b2">b2</button>
+        <button id="b3">b3</button>
+        <button id="c1">c1</button>
+        <button id="c2">c2</button>
+        <button id="c3">c3</button>
+      </roving-tabindex>
+    `;
+
+    /** @type {[html: string, disabled: string[], start: string, key: string, end: string, loop: boolean, msg: string][]} */
+    const tests = [
+      [list(""), ["#two"], "#one", "ArrowRight", "#three", false, "skips forward"],
+      [list(""), ["#two"], "#three", "ArrowLeft", "#one", false, "skips backward"],
+      [list(""), ["#four"], "#three", "ArrowRight", "#three", false, "stays put when only disabled elements remain"],
+      [list(""), ["#one"], "#four", "ArrowRight", "#two", true, "wraps forward past a disabled first element"],
+      [list(""), ["#one"], "#two", "ArrowLeft", "#four", true, "wraps backward when the first element is disabled"],
+      [list(""), ["#four"], "#one", "ArrowLeft", "#three", true, "wraps backward past a disabled last element"],
+      [list(""), ["#four"], "#three", "ArrowRight", "#one", true, "wraps forward when the last element is disabled"],
+      [list(`direction="vertical"`), ["#one"], "#four", "ArrowDown", "#two", true, "wraps down past a disabled first element"],
+      [list(`direction="vertical"`), ["#one"], "#two", "ArrowUp", "#four", true, "wraps up when the first element is disabled"],
+      [grid, ["#b1"], "#a1", "ArrowDown", "#c1", false, "skips down a grid column"],
+      [grid, ["#c1"], "#b1", "ArrowDown", "#b1", false, "stays put at the bottom of a grid column"],
+      [grid, ["#a1"], "#c1", "ArrowDown", "#b1", true, "wraps down a grid column past a disabled first row"],
+      [grid, ["#a2"], "#b2", "ArrowUp", "#c2", true, "wraps up a grid column when the first row is disabled"],
+    ];
+
+    for (const [html, disabled, start, key, end, loop, message] of tests) {
+      test(`loop=${loop} ${message}`, () => {
+        document.body.innerHTML = html;
+        const rt = /** @type {RovingTabindex} */ (document.querySelector("roving-tabindex"));
+        if (loop) rt.setAttribute("loop", "");
+        for (const sel of disabled) document.querySelector(sel)?.setAttribute("disabled", "");
+
+        /** @type {HTMLElement | null} */ (document.querySelector(start))?.focus();
+        keydown(key);
+        expect(document.activeElement).toBe(document.querySelector(end));
+        checkTabIndices(rt);
+      });
+    }
+  });
 });
 
 describe.sequential("dom mutations", () => {
